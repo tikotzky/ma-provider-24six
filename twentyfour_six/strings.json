@@ -10,11 +10,11 @@
     },
     "twentyfour_six_profile_id": {
       "label": "Profile",
-      "description": "The profile on the account to use. Profiles marked with (PIN required) need their PIN below."
+      "description": "The profile on the account to use."
     },
     "twentyfour_six_profile_pin": {
       "label": "Profile PIN",
-      "description": "The 4-digit PIN of the selected profile. Leave empty if the profile has no PIN."
+      "description": "The 4-digit PIN of the profile."
     }
   },
   "setup_flow": {
@@ -34,7 +34,7 @@
     "login_failed": "Signing in failed. Check the email address and password and try again.",
     "connection_failed": "Could not reach 24six. Check the internet connection of the server and try again.",
     "no_profiles": "No profiles were found on this account.",
-    "pin_required": "The selected profile requires a PIN."
+    "pin_required": "The PIN of the profile is missing or incorrect."
   },
   "manifest": {
     "description": "Stream Jewish music, podcasts and radio from 24six.app"

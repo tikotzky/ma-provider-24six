@@ -23,6 +23,7 @@ from twentyfour_six.setup_flow import ProfileLookupError, run_setup
 PROFILES: list[dict[str, Any]] = [
     {"id": 1, "name": "Family", "pin_required": False},
     {"id": 2, "name": "Parents", "pin_required": True},
+    {"id": 3, "name": "Office", "pin_required": True},
 ]
 FETCH_PROFILES = "twentyfour_six.setup_flow.fetch_profiles"
 
@@ -62,6 +63,22 @@ async def _wait_for_form(session: SetupSession, step_id: str, with_errors: bool 
     )
 
 
+async def _wait_for_pin(session: SetupSession, profile_id: str, with_errors: bool = False) -> Any:
+    """Wait until the profile form asks for the PIN of the given profile."""
+    return await _wait_for(
+        lambda: (
+            session.current_step
+            if session.current_step
+            and session.current_step.step_id == "profile"
+            and len(session.current_step.entries) == 2
+            and session.current_step.entries[1].key == CONF_PROFILE_PIN
+            and session.current_step.entries[1].depends_on_value == profile_id
+            and (session.current_step.errors if with_errors else True)
+            else None
+        )
+    )
+
+
 async def test_setup_collects_credentials_and_profile() -> None:
     """The flow asks for credentials, lists the profiles and persists the selection."""
     collected: dict[str, Any] = {}
@@ -78,13 +95,19 @@ async def test_setup_collects_credentials_and_profile() -> None:
 
         step = await _wait_for_form(session, "profile")
         profile_entry = next(entry for entry in step.entries if entry.key == CONF_PROFILE_ID)
-        assert [option.value for option in profile_entry.options] == ["1", "2"]
-        assert [option.title for option in profile_entry.options] == [
-            "Family",
-            "Parents (PIN required)",
-        ]
-        assert profile_entry.value == "1"
-        assert any(entry.key == CONF_PROFILE_PIN for entry in step.entries)
+        assert [option.value for option in profile_entry.options] == ["1", "2", "3"]
+        assert [option.title for option in profile_entry.options] == ["Family", "Parents", "Office"]
+        assert profile_entry.value is None
+        # as the only field, with its options as buttons, picking a profile submits the form
+        assert profile_entry.expanded_options
+        assert [entry.key for entry in step.entries] == [CONF_PROFILE_ID]
+        session.handle_submit({CONF_PROFILE_ID: "2"})
+
+        step = await _wait_for_pin(session, "2")
+        assert step.entries[0].value == "2"
+        rejected = session.handle_submit({CONF_PROFILE_ID: "2", CONF_PROFILE_PIN: None})
+        assert rejected is not None
+        assert rejected.errors == {CONF_PROFILE_PIN: "required"}
         session.handle_submit({CONF_PROFILE_ID: "2", CONF_PROFILE_PIN: "1234"})
         await _wait_for(lambda: session.finished)
         await task
@@ -129,8 +152,8 @@ async def test_setup_retries_credentials_after_failed_lookup() -> None:
     assert collected[CONF_PROFILE_PIN] == ""
 
 
-async def test_reconfigure_keeps_device_and_retries_profile_on_failed_finish() -> None:
-    """A reconfigure prefills the previous profile and keeps the device identity."""
+async def test_reconfigure_keeps_device_and_asks_again_for_a_wrong_pin() -> None:
+    """A reconfigure prefills the profile, keeps the device and only asks a wrong PIN again."""
     attempts: list[dict[str, Any]] = []
 
     async def finish_handler(_session: SetupSession, values: dict[str, Any]) -> dict[str, str]:
@@ -155,12 +178,11 @@ async def test_reconfigure_keeps_device_and_retries_profile_on_failed_finish() -
         assert email_entry.value == "me@example.com"
         session.handle_submit({CONF_EMAIL: "me@example.com", CONF_PASSWORD: "secret"})
 
-        step = await _wait_for_form(session, "profile")
-        profile_entry = next(entry for entry in step.entries if entry.key == CONF_PROFILE_ID)
-        assert profile_entry.value == "2"
-        session.handle_submit({CONF_PROFILE_ID: "2"})
+        step = await _wait_for_pin(session, "2")
+        assert step.entries[0].value == "2"
+        session.handle_submit({CONF_PROFILE_ID: "2", CONF_PROFILE_PIN: "1111"})
 
-        step = await _wait_for_form(session, "profile", with_errors=True)
+        step = await _wait_for_pin(session, "2", with_errors=True)
         assert step.errors == {"base": "pin_required"}
         session.handle_submit({CONF_PROFILE_ID: "2", CONF_PROFILE_PIN: "0000"})
         await _wait_for(lambda: session.finished)
@@ -168,7 +190,69 @@ async def test_reconfigure_keeps_device_and_retries_profile_on_failed_finish() -
 
     assert fetch_mock.await_args is not None
     assert fetch_mock.await_args.args[3] == "server-device-id"
-    assert len(attempts) == 2
-    assert attempts[1][CONF_PROFILE_PIN] == "0000"
+    assert [attempt[CONF_PROFILE_PIN] for attempt in attempts] == ["1111", "0000"]
+    assert attempts[1][CONF_PROFILE_ID] == "2"
     assert attempts[1][CONF_DEVICE_ID] == "server-device-id"
     assert attempts[1][CONF_DEVICE_SERIAL] == "SERIAL-1"
+
+
+async def test_another_profile_can_be_picked_while_the_pin_is_asked() -> None:
+    """Picking another profile next to the PIN field drops the PIN that was typed."""
+    attempts: list[dict[str, Any]] = []
+
+    async def finish_handler(_session: SetupSession, values: dict[str, Any]) -> dict[str, str]:
+        attempts.append(dict(values))
+        if len(attempts) == 1:
+            raise SetupFlowError("Provider did not load", translation_key="pin_required")
+        return {"instance_id": "twentyfour_six--test"}
+
+    session = _make_session(finish_handler)
+    with patch(FETCH_PROFILES, AsyncMock(return_value=PROFILES)):
+        task = asyncio.create_task(run_setup(session))
+        await _wait_for_form(session, "user")
+        session.handle_submit({CONF_EMAIL: "me@example.com", CONF_PASSWORD: "secret"})
+        await _wait_for_form(session, "profile")
+        session.handle_submit({CONF_PROFILE_ID: "2"})
+
+        # another profile with a PIN: asks for that one instead of using what was typed
+        await _wait_for_pin(session, "2")
+        session.handle_submit({CONF_PROFILE_ID: "3", CONF_PROFILE_PIN: "1234"})
+        await _wait_for_pin(session, "3")
+        assert not attempts
+        session.handle_submit({CONF_PROFILE_ID: "3", CONF_PROFILE_PIN: "1111"})
+
+        # a profile without a PIN: done, also after a wrong PIN
+        await _wait_for_pin(session, "3", with_errors=True)
+        session.handle_submit({CONF_PROFILE_ID: "1", CONF_PROFILE_PIN: None})
+        await _wait_for(lambda: session.finished)
+        await task
+
+    assert [(a[CONF_PROFILE_ID], a[CONF_PROFILE_PIN]) for a in attempts] == [
+        ("3", "1111"),
+        ("1", ""),
+    ]
+
+
+async def test_failure_of_a_profile_without_pin_lists_the_profiles_again() -> None:
+    """A failure that is not about the PIN shows the profiles again, with the choice kept."""
+    finish_handler = AsyncMock(
+        side_effect=[
+            SetupFlowError("Provider did not load", translation_key="connection_failed"),
+            {"instance_id": "twentyfour_six--test"},
+        ]
+    )
+    session = _make_session(finish_handler)
+    with patch(FETCH_PROFILES, AsyncMock(return_value=PROFILES)):
+        task = asyncio.create_task(run_setup(session))
+        await _wait_for_form(session, "user")
+        session.handle_submit({CONF_EMAIL: "me@example.com", CONF_PASSWORD: "secret"})
+        await _wait_for_form(session, "profile")
+        session.handle_submit({CONF_PROFILE_ID: "1"})
+
+        step = await _wait_for_form(session, "profile", with_errors=True)
+        assert step.errors == {"base": "connection_failed"}
+        assert [entry.key for entry in step.entries] == [CONF_PROFILE_ID]
+        assert step.entries[0].value == "1"
+        session.handle_submit({CONF_PROFILE_ID: "1"})
+        await _wait_for(lambda: session.finished)
+        await task

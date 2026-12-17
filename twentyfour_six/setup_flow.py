@@ -1,4 +1,4 @@
-"""Setup flow for the 24six provider: account credentials, then a profile (with PIN)."""
+"""Setup flow for the 24six provider: account credentials, then a profile and its PIN."""
 
 from __future__ import annotations
 
@@ -82,20 +82,31 @@ async def run_setup(session: SetupSession) -> None:
             continue
         break
 
-    previous_profile = str(setup_data.get(CONF_PROFILE_ID) or "")
+    pin_profiles = {str(profile["id"]) for profile in profiles if profile.get("pin_required")}
+    profile_id = str(setup_data.get(CONF_PROFILE_ID) or "")
+    # the profile the form asks the PIN of; without one it only lists the profiles, and
+    # picking one submits it
+    pin_profile = profile_id if profile_id in pin_profiles else None
     errors = None
     while True:
         selection = await session.form(
-            _profile_entries(profiles, previous_profile),
+            _profile_entries(profiles, profile_id, pin_profile),
             step_id="profile",
             errors=errors,
             last_step=True,
         )
+        errors = None
+        profile_id = str(selection[CONF_PROFILE_ID])
+        # a PIN that was typed before another profile was picked is not for that one
+        pin = str(selection.get(CONF_PROFILE_PIN) or "") if profile_id == pin_profile else ""
+        if profile_id in pin_profiles and not pin:
+            pin_profile = profile_id
+            continue
         values: dict[str, ConfigValueType] = {
             CONF_EMAIL: email,
             CONF_PASSWORD: password,
-            CONF_PROFILE_ID: str(selection[CONF_PROFILE_ID]),
-            CONF_PROFILE_PIN: str(selection.get(CONF_PROFILE_PIN) or ""),
+            CONF_PROFILE_ID: profile_id,
+            CONF_PROFILE_PIN: pin,
             CONF_DEVICE_ID: device_id,
         }
         if device_serial := setup_data.get(CONF_DEVICE_SERIAL):
@@ -105,6 +116,8 @@ async def run_setup(session: SetupSession) -> None:
             return
         except SetupFlowError as err:
             errors = {"base": err.translation_key or str(err)}
+            asks_pin = profile_id in pin_profiles or err.translation_key == "pin_required"
+            pin_profile = profile_id if asks_pin else None
 
 
 async def fetch_profiles(
@@ -138,35 +151,40 @@ async def fetch_profiles(
     return profiles
 
 
-def _profile_entries(profiles: list[dict[str, Any]], previous_profile: str) -> list[ConfigEntry]:
+def _profile_entries(
+    profiles: list[dict[str, Any]], selected_profile: str, pin_profile: str | None
+) -> list[ConfigEntry]:
     """
-    Build the profile-selection form entries.
+    Build the form entries to choose a profile, with its PIN when one is asked.
 
     :param profiles: The profiles as returned by the API.
-    :param previous_profile: The profile id selected in an earlier setup, if any.
+    :param selected_profile: The profile id that was selected before, if any.
+    :param pin_profile: The profile id to ask the PIN of, if any.
     """
     options = [
-        ConfigValueOption(
-            title=f"{profile.get('name', profile['id'])}"
-            + (" (PIN required)" if profile.get("pin_required") else ""),
-            value=str(profile["id"]),
-        )
+        ConfigValueOption(title=str(profile.get("name") or profile["id"]), value=str(profile["id"]))
         for profile in profiles
     ]
-    profile_ids = {str(option.value) for option in options}
-    default_profile = previous_profile if previous_profile in profile_ids else str(options[0].value)
-    return [
+    entries = [
         ConfigEntry(
             key=CONF_PROFILE_ID,
             type=ConfigEntryType.STRING,
             required=True,
             options=options,
-            default_value=default_profile,
-            value=default_profile,
-        ),
-        ConfigEntry(
-            key=CONF_PROFILE_PIN,
-            type=ConfigEntryType.SECURE_STRING,
-            required=False,
-        ),
+            expanded_options=True,
+            value=selected_profile
+            if selected_profile in {option.value for option in options}
+            else None,
+        )
     ]
+    if pin_profile is not None:
+        entries.append(
+            ConfigEntry(
+                key=CONF_PROFILE_PIN,
+                type=ConfigEntryType.SECURE_STRING,
+                required=True,
+                depends_on=CONF_PROFILE_ID,
+                depends_on_value=pin_profile,
+            )
+        )
+    return entries
