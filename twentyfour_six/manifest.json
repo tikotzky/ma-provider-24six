@@ -8,7 +8,7 @@
   ],
   "requirements": [],
   "multi_instance": true,
-  "stage": "experimental",
+  "stage": "beta",
   "provides": [
     "artist",
     "album",
