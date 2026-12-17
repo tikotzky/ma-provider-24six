@@ -1,7 +1,7 @@
 [project]
-name = "community-provider-template"
+name = "twentyfour-six"
 version = "0.0.0"
-description = "A community provider for Music Assistant"
+description = "24six music provider for Music Assistant"
 license = "Apache-2.0"
 requires-python = ">=3.14"
 dependencies = []
@@ -10,7 +10,7 @@ dependencies = []
 dev = [
   # the server version this provider is developed against: a release tag or a commit after the @;
   # scripts/server_pin.py moves it to a release, with the sendspin group below
-  "music-assistant @ git+https://github.com/music-assistant/server@2.12.0.dev2026121703",
+  "music-assistant @ git+https://github.com/music-assistant/server@2.11.0",
   {include-group = "sendspin"},
   "codespell==2.4.3",
   "mypy==2.3.0",
@@ -104,6 +104,7 @@ ignore = [
   "ARG002", # A provider implements methods whose arguments it does not always need
   "ASYNC109", # Not relevant, since we use helpers with configurable timeouts
   "ASYNC240", # Not relevant, we use asyncio not trio/anyio
+  "C901", # Not enforced by the server either
   "COM812", # Conflicts with the Ruff formatter
   "CPY001", # Just annoying, not really useful
   "D203", # Conflicts with other rules
@@ -111,8 +112,14 @@ ignore = [
   "E501", # Handled by ruff formatter
   "EM101", # Just annoying, not really useful
   "EM102", # Just annoying, not really useful
+  "FBT001", # The server's provider methods take positional booleans
+  "FBT002", # The server's provider methods take positional booleans
+  "FBT003", # The server's provider methods take positional booleans
   "FIX002", # Just annoying, not really useful
   "N818", # Just annoying, not really useful
+  "PLR0911", # Not enforced by the server either
+  "PLR0913", # Not enforced by the server either
+  "PLR0917", # Not enforced by the server either
   "PLR2004", # Just annoying, not really useful
   "S101", # assert is often used to satisfy type checking
   "TC001", # Just annoying, not really useful
@@ -120,6 +127,7 @@ ignore = [
   "TD002", # Just annoying, not really useful
   "TD003", # Just annoying, not really useful
   "TRY003", # Just annoying, not really useful
+  "TRY300", # Just annoying, not really useful
 ]
 
 [tool.ruff.lint.pydocstyle]
@@ -129,6 +137,7 @@ convention = "pep257"
 [tool.ruff.lint.per-file-ignores]
 # command line scripts
 "scripts/**" = ["INP001", "T201"]
+"tests/**" = ["PLW0108", "S105", "SLF001"]
 
 [tool.ruff.lint.flake8-pytest-style]
 fixture-parentheses = false
