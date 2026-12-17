@@ -17,10 +17,46 @@ service and is at your own risk.
 
 ## Install
 
-It needs Music Assistant 2.11 or newer. Once the provider is listed in the
-[community catalog](https://github.com/music-assistant/community-catalog), an administrator turns
-on the community catalog in the Marketplace of Music Assistant and installs **24six** from there.
-Sign in with the email address and password of your 24six account, then choose a profile.
+You need Music Assistant 2.11 or newer, an administrator login for it, and a 24six account.
+
+1. In Music Assistant, open **Settings** and choose **Marketplace**.
+
+   <img src="docs/images/1-settings.png" alt="The settings page, with the Marketplace at the top" width="700">
+
+2. Scroll down to **Enable the community catalog** and choose **Enable**. If you have already
+   enabled it, go on to step 4.
+
+   <img src="docs/images/2-enable-catalog.png" alt="The banner that enables the community catalog" width="700">
+
+3. Read what the community catalog is, then choose **Enable** again.
+
+   <img src="docs/images/3-confirm-catalog.png" alt="The confirmation to enable the community catalog" width="480">
+
+4. Search for **24six** in the Marketplace and choose **Add**.
+
+   <img src="docs/images/4-find-24six.png" alt="24six in the search results of the Marketplace" width="700">
+
+5. Music Assistant tells you that the provider comes from the community. Choose **Continue** to
+   install it.
+
+   <img src="docs/images/5-community-notice.png" alt="The notice that 24six comes from the community" width="480">
+
+6. Enter the email address and password of your 24six account and choose **Next**.
+
+   <img src="docs/images/6-sign-in.png" alt="The form to sign in to 24six" width="480">
+
+7. Pick the profile to use. Its library and listening history are the ones that are synced.
+
+   <img src="docs/images/7-profile.png" alt="The profiles of the 24six account" width="480">
+
+   If the profile has a PIN, enter it and choose **Finish**. Otherwise, setup finishes right away.
+
+   <img src="docs/images/8-pin.png" alt="The PIN field below the chosen profile" width="480">
+
+8. Choose **Done**. Music Assistant imports your 24six library in the background, which can take a
+   while the first time.
+
+   <img src="docs/images/9-done.png" alt="The message that 24six is set up" width="480">
 
 ## Help
 
